@@ -1,6 +1,13 @@
 import type { BatchBupot21, BatchBupot26, Bupot21, Bupot26 } from '@coretax-xml/core'
 import { bulat2, tanggalIso } from './angka.js'
-import { FormatBerkasError, norm, type OpsiBaca, pad, type Sumber } from './baca-faktur.js'
+import {
+  FormatBerkasError,
+  type LengkapiId,
+  norm,
+  type OpsiBaca,
+  pelengkapId,
+  type Sumber,
+} from './baca-faktur.js'
 import { parseCsv } from './csv.js'
 import type { Lembar } from './xlsx.js'
 
@@ -12,7 +19,13 @@ export type HasilBupot =
 /** Satu baris mentah (nama kolom netral -> teks sel), dari Excel atau CSV. */
 type Ambil = (kunci: string) => string | undefined
 
-function buatBaris(jenis: JenisBupot, g: Ambil, strict: boolean): Bupot21 | Bupot26 {
+/** id(kunci, n): nomor identitas di kolom kunci, nol depannya dilengkapi sampai n digit (dan dicatat). */
+function buatBaris(
+  jenis: JenisBupot,
+  g: Ambil,
+  strict: boolean,
+  id: (kunci: string, n: number) => string | undefined,
+): Bupot21 | Bupot26 {
   const angka = (k: string) => {
     const v = bulat2(g(k))
     return v === '' ? undefined : v
@@ -30,12 +43,12 @@ function buatBaris(jenis: JenisBupot, g: Ambil, strict: boolean): Bupot21 | Bupo
     nomorDokumen: g('nomorDok') ?? '',
     tanggalDokumen: g('tanggalDok') ? tanggalIso(g('tanggalDok')) : undefined,
     tanggalPemotongan: tanggalIso(g('tanggalPotong')),
-    nitkuPemotong: pad(g('nitkuPemotong'), 22),
+    nitkuPemotong: id('nitkuPemotong', 22),
   }
   if (jenis === 'bupot21') {
     return {
       ...dasar,
-      penerima: { npwp: pad(g('npwp'), 16) ?? '', nitku: pad(g('nitku'), 22), statusPtkp: g('ptkp') ?? '' },
+      penerima: { npwp: id('npwp', 16) ?? '', nitku: id('nitku', 22), statusPtkp: g('ptkp') ?? '' },
     }
   }
   return {
@@ -103,15 +116,21 @@ export function dariExcelBupot(
   ;(lembar[h] ?? []).forEach((v, i) => {
     if (v !== undefined && !kolom.has(norm(v))) kolom.set(norm(v), i)
   })
-  const npwpPemotong = pad(lembar[0]?.find((x, i) => i > 0 && x?.trim())?.trim(), 16) ?? ''
+  const sumber: Sumber = { jenis: 'Excel', faktur: [], item: [], catatan: [] }
+  const npwpPemotong =
+    pelengkapId(sumber, 1, 'DATA')(
+      lembar[0]?.find((x, i) => i > 0 && x?.trim())?.trim(),
+      16,
+      'NPWP Pemotong',
+    ) ?? ''
   const strict = opsi.hitung === 'strict'
   const bupot: (Bupot21 | Bupot26)[] = []
-  const sumber: Sumber = { jenis: 'Excel', faktur: [], item: [] }
   for (let i = h + 1; i < lembar.length; i++) {
     const b = lembar[i]
     const g: Ambil = (k) => b?.[kolom.get(norm(JUDUL_EXCEL[k])) ?? -1]?.trim() || undefined
     if (!g('masa') && !g('kop') && !g('penghasilan')) continue // baris kosong (kolom rumus saja)
-    bupot.push(buatBaris(jenis, g, strict))
+    const id: LengkapiId = pelengkapId(sumber, i + 1, 'DATA')
+    bupot.push(buatBaris(jenis, g, strict, (k, n) => id(g(k), n, JUDUL_EXCEL[k] as string)))
     sumber.faktur.push(i + 1)
     sumber.item.push([])
   }
@@ -260,18 +279,27 @@ export function dariCsvBupot(teks: string, jenis: JenisBupot): HasilBupot {
     )
   }
   const bupot: (Bupot21 | Bupot26)[] = []
-  const sumber: Sumber = { jenis: 'CSV', faktur: [], item: [] }
+  const sumber: Sumber = { jenis: 'CSV', faktur: [], item: [], catatan: [] }
   let npwpPemotong: string | undefined
   const beda: number[] = []
   rows.forEach((b, i) => {
     if (i === 0 || b.every((x) => !x.trim())) return
     const kolom = (nama: string) => b[judul.indexOf(nama)]?.trim() || undefined
-    const npwp = pad(kolom('npwp_pemotong'), 16) ?? ''
+    const id = pelengkapId(sumber, i + 1)
+    const npwp = id(kolom('npwp_pemotong'), 16, 'npwp_pemotong') ?? ''
     if (npwpPemotong === undefined) npwpPemotong = npwp
     else if (npwp !== npwpPemotong) beda.push(i + 1)
     const balik = Object.fromEntries(Object.entries(CSV_KE_KUNCI).map(([csv, k]) => [k, csv]))
     // CSV: deemed/tarif yang diisi selalu dipakai; yang kosong dihitung (atau ditolak di mode strict oleh library)
-    bupot.push(buatBaris(jenis, (k) => kolom(balik[k] ?? k), true))
+    const csv = (k: string) => balik[k] ?? k
+    bupot.push(
+      buatBaris(
+        jenis,
+        (k) => kolom(csv(k)),
+        true,
+        (k, n) => id(kolom(csv(k)), n, csv(k)),
+      ),
+    )
     sumber.faktur.push(i + 1)
     sumber.item.push([])
   })

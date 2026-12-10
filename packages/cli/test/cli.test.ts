@@ -46,7 +46,12 @@ describe('parseCsv', () => {
       ['x;1', 'say "hi"'],
       [''],
       ['l1\nl2', 'z'],
+      [], // pengganti baris fisik kedua dari "l1\nl2"
     ])
+  })
+  it('indeks + 1 tetap nomor baris di file setelah sel berkutip yang berisi baris baru', () => {
+    const rows = parseCsv('h\r\n"a\r\nb\nc"\r\nd\r\n')
+    expect(rows.findIndex((r) => r[0] === 'd') + 1).toBe(5) // "d" ada di baris 5
   })
   it('kutip tidak ditutup', () => {
     expect(() => parseCsv('a,"b')).toThrow('kutip')
@@ -382,6 +387,64 @@ describe('convert dari CSV', () => {
     expect(r2.kode).toBe(2)
     expect(r2.err).toContain('Kolom wajib tidak ada di CSV')
   })
+
+  it('NPWP/NITKU yang nol depannya dibuang Excel dilengkapi lagi', async () => {
+    const dir = folderSementara()
+    const [judul, isi] = (await cli('template', 'faktur-keluaran')).out.trim().split('\n') as [string, string]
+    const tanpaNol = isi
+      .replace(/,0000000000000000,0000000000000000000000,/, ',12345678901234,12345678901234000000,') // pembeli
+      .replace(/0000000000000000,0000000000000000000000$/, '12345678901234,12345678901234000000') // penjual
+    const f = tulis(dir, 'nol.csv', `${judul}\n${tanpaNol}\n`)
+    const r = await cli('convert', f)
+    expect(r.kode).toBe(0)
+    // tetap diperingatkan: salah ketik yang kurang digit juga ikut dilengkapi
+    expect(r.out).toContain('PERINGATAN [ID_DILENGKAPI] baris CSV 2, kolom npwp_penjual')
+    expect(r.out).toContain('PERINGATAN [ID_DILENGKAPI] baris CSV 2, kolom nitku_pembeli')
+    expect(r.out).not.toContain('12345678901234') // nomor disamarkan
+    const xml = readFileSync(f.replace(/\.csv$/, '.xml'), 'utf8')
+    expect(xml).toContain('<TIN>0012345678901234</TIN>')
+    expect(xml).toContain('<SellerIDTKU>0012345678901234000000</SellerIDTKU>')
+    expect(xml).toContain('<BuyerTin>0012345678901234</BuyerTin>')
+    expect(xml).toContain('<BuyerIDTKU>0012345678901234000000</BuyerIDTKU>')
+  })
+})
+
+describe('nol depan dari sel angka Excel', () => {
+  it('NPWP/NITKU dilengkapi dan diperingatkan; NPWP 0 dan ID TKU 0 pembeli NIK tanpa peringatan', async () => {
+    const dir = folderSementara()
+    const nitkuPendek = '12345678901234000000'
+    const f = tulis(
+      dir,
+      'nol.xlsx',
+      templateExcel(
+        [
+          barisFaktur(1, [9, nitkuPendek], [10, 12345678901234], [17, nitkuPendek]),
+          // penjual sama (sudah 22 digit); pembeli NIK: NPWP 0 dan ID TKU 0 dari sel angka
+          barisFaktur(
+            2,
+            [9, `00${nitkuPendek}`],
+            [10, 0],
+            [11, 'National ID'],
+            [13, '9999000000000007'],
+            [17, 0],
+          ),
+        ],
+        [barisDetail(1), barisDetail(2)],
+        '12345678901234',
+      ),
+    )
+    const r = await cli('convert', f)
+    expect(r.kode).toBe(0)
+    const xml = readFileSync(f.replace('.xlsx', '.xml'), 'utf8')
+    expect(xml).toContain('<TIN>0012345678901234</TIN>')
+    expect(xml).toContain('<BuyerTin>0000000000000000</BuyerTin>')
+    expect(xml).toContain('<BuyerIDTKU>000000</BuyerIDTKU>')
+    expect(r.out).toContain('sheet Faktur baris Excel 1, kolom NPWP Penjual')
+    expect(r.out).toContain('sheet Faktur baris Excel 4, kolom ID TKU Penjual')
+    expect(r.out).toContain('sheet Faktur baris Excel 4, kolom NPWP/NIK Pembeli')
+    expect(r.out).toContain('sheet Faktur baris Excel 4, kolom ID TKU Pembeli')
+    expect(r.out.match(/ID_DILENGKAPI/g)).toHaveLength(4) // tidak ada untuk faktur NIK di baris 5
+  })
 })
 
 describe('check', () => {
@@ -506,7 +569,9 @@ describe('bukti potong PPh 21/26', () => {
     const dir = folderSementara()
     const f = tulis(dir, 'bp21.xlsx', bp21Excel(6))
     const r = await cli('convert', f)
-    expect(r.out).toContain('LOLOS (0 error, 0 peringatan; skema bupot21@2025.04)')
+    // satu peringatan: NPWP pemotong di sel angka (14 digit) dilengkapi nol depannya
+    expect(r.out).toContain('LOLOS (0 error, 1 peringatan; skema bupot21@2025.04)')
+    expect(r.out).toContain('PERINGATAN [ID_DILENGKAPI] sheet DATA baris Excel 1, kolom NPWP Pemotong')
     const xml = readFileSync(f.replace('.xlsx', '.xml'), 'utf8')
     expect(xml).toContain('<TIN>0029482015507000</TIN>')
     expect(xml).toContain('<DocumentDate>2024-01-13</DocumentDate>')
@@ -515,8 +580,10 @@ describe('bukti potong PPh 21/26', () => {
     const salah = tulis(dir, 'salah.xlsx', bp21Excel(7))
     const r2 = await cli('convert', salah)
     expect(r2.out).toContain('PERINGATAN [RATE_MISMATCH] Bukti potong ke-1 (baris Excel 4) <Rate>')
-    // --hitung otomatis mengabaikan sel dan menghitung ulang
-    expect((await cli('convert', salah, '--hitung', 'otomatis')).out).toContain('0 peringatan')
+    // --hitung otomatis mengabaikan sel dan menghitung ulang: tidak ada RATE_MISMATCH (sisa 1 peringatan NPWP pemotong)
+    const r3 = (await cli('convert', salah, '--hitung', 'otomatis')).out
+    expect(r3).toContain('1 peringatan')
+    expect(r3).not.toContain('RATE_MISMATCH')
   })
 
   it('CSV bupot21 dan bupot26 dari perintah template; check mengenali akar Bp21Bulk dan BP26Bulk', async () => {

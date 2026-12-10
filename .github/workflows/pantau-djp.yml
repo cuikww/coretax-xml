@@ -28,7 +28,7 @@ jobs:
           gh label create format-djp --description "Perubahan template atau converter DJP" --color B60205 || true
           gh issue create --label format-djp --title "DJP: perubahan di halaman template XML ($(date -u +%F))" --body-file laporan-djp.md
       - name: Simpan state baru
-        if: steps.cek.outputs.changed == 'true' || steps.cek.outputs.baseline == 'true'
+        if: steps.cek.outputs.changed == 'true' || steps.cek.outputs.baseline == 'true' || steps.cek.outputs.pindah == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -49,3 +49,33 @@ test('laporan: memuat bagian yang relevan saja dan daftar tindakan', () => {
   assert.match(teks, /gagal\.pdf: HTTP 503/)
   assert.match(teks, /maksimal 7 hari/)
 })
+
+test('ekstrakTautan: tautan unduhan situs DJP baru (/media/, tanpa ekstensi), hanya dari pajak.go.id', () => {
+  const html = `
+    <a href="/media/converterefakturcoretax-v1-6-9484abb8">a</a>
+    <a href="https://contoh.test/media/x">domain lain</a>
+    <a href="/id/media-lain">bukan unduhan</a>`
+  assert.deepEqual(ekstrakTautan(html, 'https://www.pajak.go.id/id/x'), [
+    'https://www.pajak.go.id/media/converterefakturcoretax-v1-6-9484abb8',
+  ])
+})
+
+test('bandingkan: berkas pindah alamat dengan isi sama bukan perubahan; isi beda tetap dilaporkan', () => {
+  const lama = { 'https://x/lama.zip': h('aa'), 'https://x/b.zip': h('bb') }
+  const baru = { 'https://y/media/a': h('aa'), 'https://y/media/b': h('b2') }
+  const d = bandingkan(lama, baru)
+  assert.deepEqual(d.pindah, [{ dari: 'https://x/lama.zip', ke: 'https://y/media/a' }])
+  assert.deepEqual(d.ditambah, ['https://y/media/b'])
+  assert.deepEqual(d.dihapus, ['https://x/b.zip'])
+  assert.equal(d.ada, true)
+  assert.match(laporan(d, [], '2026-12-10'), /Pindah alamat, isi sama/)
+  assert.equal(bandingkan({ u: h('aa') }, { v: h('aa') }).ada, false)
+})
+
+test('ekstrakTautan: gambar situs (link preload) bukan berkas unduhan', () => {
+  const html = `<link rel="preload" as="image" href="/media/logo-djp-5e8a1071"/>
+    <a href="/media/bp21-685e38ad" aria-label="Unduh Template XML" class="btn">x</a>`
+  assert.deepEqual(ekstrakTautan(html, 'https://www.pajak.go.id/id/x'), [
+    'https://www.pajak.go.id/media/bp21-685e38ad',
+  ])
+})
