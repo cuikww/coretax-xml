@@ -7,6 +7,7 @@ import {
   norm,
   type OpsiBaca,
   pad,
+  pelengkapId,
   type Sumber,
 } from './baca-faktur.js'
 import { parseCsv } from './csv.js'
@@ -54,14 +55,16 @@ export function dariExcelRetur(
   const detail = barisData(ds, 'DetailRetur')
   const strict = opsi.hitung === 'strict'
 
-  const batch: BatchReturFakturMasukan = { pembeli: { npwp: pad(rs[0]?.[2]?.trim(), 16) ?? '' }, retur: [] }
-  const sumber: Sumber = { jenis: 'Excel', faktur: [], item: [] }
+  const sumber: Sumber = { jenis: 'Excel', faktur: [], item: [], catatan: [] }
+  const npwpPembeli = pelengkapId(sumber, 1, 'Retur')(rs[0]?.[2]?.trim(), 16, 'NPWP Pembeli') ?? ''
+  const batch: BatchReturFakturMasukan = { pembeli: { npwp: npwpPembeli }, retur: [] }
   const indeks = new Map<string, number>()
   for (const [nomor, b] of retur.baris) {
     const g = (n: string) => retur.ambil(b, n, KOLOM_RETUR)
+    const id = pelengkapId(sumber, nomor, 'Retur')
     const r: ReturFakturMasukan = {
-      nomorFaktur: pad(g('nomor'), 17) as string,
-      npwpPenjual: pad(g('penjual'), 16) as string,
+      nomorFaktur: id(g('nomor'), 17, KOLOM_RETUR.nomor as string) as string,
+      npwpPenjual: id(g('penjual'), 16, KOLOM_RETUR.penjual as string) as string,
       tanggal: tanggalIso(g('tanggal')),
       item: [],
     }
@@ -196,14 +199,15 @@ export function dariCsvRetur(
   const strict = opsi.hitung === 'strict'
 
   const batch: BatchReturFakturMasukan = { pembeli: { npwp: '' }, retur: [] }
-  const sumber: Sumber = { jenis: 'CSV', faktur: [], item: [] }
+  const sumber: Sumber = { jenis: 'CSV', faktur: [], item: [], catatan: [] }
   const indeks = new Map<string, number>()
   const pembeliBeda: number[] = []
   let pertama = true
   rows.forEach((b, i) => {
     if (i === 0 || b.every((x) => !x.trim())) return
     const nomor = i + 1
-    const npwp = pad(ambil(b, 'npwp_pembeli'), 16) ?? ''
+    const id = pelengkapId(sumber, nomor)
+    const npwp = id(ambil(b, 'npwp_pembeli'), 16, 'npwp_pembeli') ?? ''
     if (pertama) batch.pembeli.npwp = npwp
     else if (npwp !== batch.pembeli.npwp) pembeliBeda.push(nomor)
     pertama = false
@@ -214,8 +218,8 @@ export function dariCsvRetur(
       ri = batch.retur.length
       indeks.set(kunci, ri)
       const r: ReturFakturMasukan = {
-        nomorFaktur: pad(ambil(b, 'nomor_faktur'), 17) as string,
-        npwpPenjual: pad(ambil(b, 'npwp_penjual'), 16) as string,
+        nomorFaktur: id(ambil(b, 'nomor_faktur'), 17, 'nomor_faktur') as string,
+        npwpPenjual: id(ambil(b, 'npwp_penjual'), 16, 'npwp_penjual') as string,
         tanggal: tanggalIso(ambil(b, 'tanggal')),
         item: [],
       }

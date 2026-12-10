@@ -1,5 +1,5 @@
 import type { HasilValidasi, MasalahValidasi } from '@coretax-xml/core'
-import type { Sumber } from './baca-faktur.js'
+import type { Catatan, Sumber } from './baca-faktur.js'
 
 export interface Laporan {
   berkas: string
@@ -34,7 +34,13 @@ function lokasi(m: MasalahValidasi, s: Sumber | undefined, schema: string): stri
   return t
 }
 
-const ringkas = (l: Laporan) => `${l.hasil.errors.length} error, ${l.hasil.warnings.length} peringatan`
+/** Peringatan dari pembaca file (mis. nol depan NPWP dilengkapi), selain peringatan validasi library. */
+const catatan = (l: Laporan): Catatan[] => l.sumber?.catatan ?? []
+const lokasiCatatan = (c: Catatan, s?: Sumber) =>
+  `${c.sheet ? `sheet ${c.sheet} ` : ''}baris ${s?.jenis ?? ''} ${c.baris}, kolom ${c.kolom}`
+
+const ringkas = (l: Laporan) =>
+  `${l.hasil.errors.length} error, ${l.hasil.warnings.length + catatan(l).length} peringatan`
 
 export function formatTeks(daftar: Laporan[]): string {
   const keluar: string[] = []
@@ -53,6 +59,8 @@ export function formatTeks(daftar: Laporan[]): string {
         if (m.saran) keluar.push(`      saran: ${m.saran}`)
       }
     }
+    for (const c of catatan(l))
+      keluar.push(`  PERINGATAN [ID_DILENGKAPI] ${lokasiCatatan(c, l.sumber)}: ${c.pesan}`)
     for (const f of l.keluaran ?? []) keluar.push(`  XML ditulis ke ${f}`)
   }
   if (daftar.length > 1) {
@@ -72,6 +80,7 @@ export function formatJson(daftar: Laporan[]): string {
       ...(l.keluaran ? { keluaran: l.keluaran } : {}),
       errors: l.hasil.errors.map(tambah),
       warnings: l.hasil.warnings.map(tambah),
+      catatan: catatan(l),
     }
   })
   return `${JSON.stringify(isi, null, 2)}\n`
@@ -87,6 +96,12 @@ export function formatHtml(daftar: Laporan[]): string {
         const saran = m.saran ? `<br><small>Saran: ${esc(m.saran)}</small>` : ''
         return `<tr class="${m.level}"><td>${m.level === 'error' ? 'Error' : 'Peringatan'}</td><td>${esc(lokasi(m, l.sumber, l.hasil.schema))}</td><td>${esc(m.element ?? '')}</td><td>${esc(m.code)}</td><td>${esc(m.pesan)}${saran}</td></tr>`
       })
+      .concat(
+        catatan(l).map(
+          (c) =>
+            `<tr class="warning"><td>Peringatan</td><td>${esc(lokasiCatatan(c, l.sumber))}</td><td></td><td>ID_DILENGKAPI</td><td>${esc(c.pesan)}</td></tr>`,
+        ),
+      )
       .join('\n')
     const tabel = baris
       ? `<table><thead><tr><th>Level</th><th>Lokasi</th><th>Elemen</th><th>Kode</th><th>Pesan</th></tr></thead><tbody>\n${baris}\n</tbody></table>`

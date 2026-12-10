@@ -68,6 +68,6 @@ Excel menyimpan rumus beserta hasil terakhir yang dihitungnya. CLI hanya membaca
 - `.xls` lama tidak didukung; simpan sebagai `.xlsx`.
 - Angka CSV memakai titik desimal tanpa pemisah ribuan (`1500.50`, bukan `1.500,50`).
 - Kode barang dan kode transaksi yang kehilangan nol di depan karena Excel (`4`, `0`) dipulihkan menjadi `04` dan `000000`.
-- Template DJP sebagai file `.xlsx` tidak disertakan di repo ini; unduh dari [halaman resmi DJP](https://www.pajak.go.id/id/reformdjp/coretax/template-xml-dan-converter-excel-ke-xml).
+- Template DJP sebagai file `.xlsx` tidak disertakan di repo ini; unduh dari [halaman resmi DJP](https://www.pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml).
 
 Lisensi MIT.
