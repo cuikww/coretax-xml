@@ -1,6 +1,7 @@
 // Pemantau halaman template DJP: unduh semua berkas yang ditautkan, hitung SHA-256, bandingkan dengan state.json.
 // Pemakaian: node tools/watch-djp/watch.mjs [--state tools/watch-djp/state.json] [--laporan laporan.md]
-// Keluaran untuk GitHub Actions ($GITHUB_OUTPUT): changed=true|false, baseline=true|false.
+// Keluaran untuk GitHub Actions ($GITHUB_OUTPUT): changed=true|false, baseline=true|false,
+// pindah=true|false (berkas pindah alamat dengan isi sama: state perlu disimpan, tanpa issue).
 // Tanpa dependensi (Node >= 20, fetch bawaan). Hanya membaca halaman publik; tidak mengirim data apa pun.
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -79,8 +80,21 @@ if (!lama) {
   console.log(`Baseline dibuat: ${Object.keys(baru).length} berkas, ${gagal.length} gagal diunduh.`)
 } else {
   const diff = bandingkan(lama.berkas, baru)
+  if (gagal.some((g) => !(g.url in lama.berkas))) {
+    // Alamat baru yang gagal diunduh tidak punya hash, jadi tidak bisa dicocokkan dengan berkas lama yang "hilang":
+    // mungkin hanya pindah. Jangan laporkan hilang dan pertahankan di state sampai unduhan berhasil.
+    for (const u of diff.dihapus) baru[u] = lama.berkas[u]
+    diff.dihapus = []
+    diff.ada = diff.ditambah.length + diff.berubah.length > 0
+  }
   keluaran('baseline', 'false')
   keluaran('changed', String(diff.ada))
+  // Berkas yang hanya pindah alamat (isi sama) tidak memicu issue, tetapi state tetap dicatat dengan alamat baru
+  keluaran('pindah', String(diff.pindah.length > 0))
+  if (!diff.ada && diff.pindah.length > 0) {
+    tulisState()
+    console.log(`${diff.pindah.length} berkas pindah alamat dengan isi sama; state diperbarui.`)
+  }
   if (diff.ada) {
     writeFileSync(a.laporan, laporan(diff, gagal, tanggal))
     tulisState()

@@ -114,7 +114,7 @@ v0.1 hanya faktur pajak keluaran; jenis dokumen lain ditambahkan satu per satu s
 | Lampiran C SPT Masa PPN | Sample Lampiran C Template v1.1 | Belum | dievaluasi setelah v1.0 |
 | Impor data SPT Tahunan PPh Badan (mis. daftar aset) | Converter XML SPT PPh Badan | Belum | dievaluasi setelah v1.0 |
 
-Sebelum mengerjakan tiap jenis dokumen, unduh paket template resmi dari halaman DJP [Template XML dan Converter Excel ke XML](https://www.pajak.go.id/id/reformdjp/coretax/template-xml-dan-converter-excel-ke-xml) dan simpan XSD serta sampelnya di folder `fixtures/` sebagai acuan.
+Sebelum mengerjakan tiap jenis dokumen, unduh paket template resmi dari halaman DJP [Template XML dan Converter Excel ke XML](https://www.pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml) dan simpan XSD serta sampelnya di folder `fixtures/` sebagai acuan.
 
 ## Kebutuhan fungsional
 
@@ -498,7 +498,7 @@ Nama `coretax-xml` dan `coretax` belum terpakai di npm dan PyPI per 5 November 2
 
 **Pemantauan perubahan DJP**
 
-1. Workflow GitHub Actions mingguan mengunduh halaman [Template XML dan Converter](https://www.pajak.go.id/id/reformdjp/coretax/template-xml-dan-converter-excel-ke-xml), menghitung hash file template, dan membuka issue otomatis jika ada yang berubah.
+1. Workflow GitHub Actions mingguan mengunduh halaman [Template XML dan Converter](https://www.pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml), menghitung hash file template, dan membuka issue otomatis jika ada yang berubah.
 2. Maintainer memantau pengumuman DJP (x.com/DitjenPajakRI) serta berita DDTC dan Ortax.
 3. Issue template "Format DJP berubah" supaya pengguna bisa melapor cepat, dengan lampiran contoh error dari Coretax.
 4. Target: skema baru dirilis maksimal 7 hari setelah template DJP terbit.
@@ -581,7 +581,7 @@ Risiko terbesar adalah aturan pajak yang salah diterjemahkan ke kode; mitigasiny
 
 ## Sumber
 
-- [DJP: Template XML dan Converter Excel ke XML](https://www.pajak.go.id/id/reformdjp/coretax/template-xml-dan-converter-excel-ke-xml) (dirujuk oleh artikel di bawah; belum dibuka langsung)
+- [DJP: Template XML dan Converter Excel ke XML](https://www.pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml) (dirujuk oleh artikel di bawah; belum dibuka langsung)
 - [DDTC: DJP luncurkan aplikasi converter XML versi 1.5](https://news.ddtc.co.id/berita/nasional/1809266/djp-luncurkan-aplikasi-converter-xml-versi-15), 6 Maret 2025
 - [DDTC: Ada update template Excel faktur pajak keluaran](https://news.ddtc.co.id/berita/nasional/1813944/perhatian-ada-update-template-excel-faktur-pajak-keluaran), 24 September 2025
 - [DDTC: Ada update format converter Excel XML bupot](https://news.ddtc.co.id/berita/nasional/1813503/perhatian-ada-update-format-converter-excel-xml-bupot)

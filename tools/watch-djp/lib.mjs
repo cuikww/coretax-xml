@@ -1,38 +1,57 @@
-export const HALAMAN = 'https://www.pajak.go.id/id/reformdjp/coretax/template-xml-dan-converter-excel-ke-xml'
+// Situs DJP dirombak (Nov 2026): halaman lama .../reformdjp/coretax/template-xml-dan-converter-excel-ke-xml kini 404
+export const HALAMAN = 'https://www.pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml'
 
 const EKSTENSI = /\.(zip|xlsx?|xml|pdf|rar|exe)(\?|#|$)/i
 
-/** Semua tautan berkas (zip, xlsx, xml, pdf, ...) di halaman, sebagai URL absolut tanpa duplikat, terurut. */
+/**
+ * Semua tautan berkas di halaman, sebagai URL absolut tanpa duplikat, terurut: yang berekstensi berkas (zip, xlsx,
+ * xml, pdf, ...) dan tautan unduhan situs DJP baru (/media/<nama>, tanpa ekstensi).
+ */
 export function ekstrakTautan(html, dasar = HALAMAN) {
   const hasil = new Set()
-  for (const m of html.matchAll(/href\s*=\s*"([^"]+)"/gi)) {
+  // hanya <a href>: situs DJP baru juga memuat gambar /media/ lewat <link rel="preload" href>
+  for (const m of html.matchAll(/<a\s[^>]*?href\s*=\s*"([^"]+)"/gi)) {
     const href = (m[1] ?? '').replaceAll('&amp;', '&').trim()
-    if (!EKSTENSI.test(href)) continue
+    let url
     try {
-      hasil.add(new URL(href, dasar).href)
+      url = new URL(href, dasar)
     } catch {
-      // tautan rusak: abaikan
+      continue // tautan rusak: abaikan
     }
+    if (
+      EKSTENSI.test(href) ||
+      (/(^|\.)pajak\.go\.id$/.test(url.hostname) && url.pathname.startsWith('/media/'))
+    )
+      hasil.add(url.href)
   }
   return [...hasil].sort()
 }
 
 /**
  * Bandingkan dua peta {url: {sha256, ukuran}}.
- * ditambah = url baru, dihapus = url hilang dari halaman, berubah = url sama tapi isi berbeda.
+ * ditambah = url baru, dihapus = url hilang dari halaman, berubah = url sama tapi isi berbeda,
+ * pindah = url berbeda tapi isinya sama persis (mis. situs DJP memindahkan berkas); pindah tidak dihitung perubahan.
  */
 export function bandingkan(lama, baru) {
-  const ditambah = Object.keys(baru)
+  let ditambah = Object.keys(baru)
     .filter((u) => !(u in lama))
     .sort()
-  const dihapus = Object.keys(lama)
+  let dihapus = Object.keys(lama)
     .filter((u) => !(u in baru))
     .sort()
+  const pindah = []
+  for (const ke of ditambah) {
+    const dari = dihapus.find((u) => lama[u].sha256 === baru[ke].sha256)
+    if (dari === undefined) continue
+    pindah.push({ dari, ke })
+    dihapus = dihapus.filter((u) => u !== dari)
+  }
+  ditambah = ditambah.filter((u) => !pindah.some((p) => p.ke === u))
   const berubah = Object.keys(baru)
     .filter((u) => u in lama && lama[u].sha256 !== baru[u].sha256)
     .sort()
     .map((url) => ({ url, dari: lama[url], ke: baru[url] }))
-  return { ditambah, dihapus, berubah, ada: ditambah.length + dihapus.length + berubah.length > 0 }
+  return { ditambah, dihapus, berubah, pindah, ada: ditambah.length + dihapus.length + berubah.length > 0 }
 }
 
 const nama = (url) => decodeURIComponent(url.split('/').pop() ?? url)
@@ -63,6 +82,14 @@ export function laporan(diff, gagal, tanggal, halaman = HALAMAN) {
       '### Berkas yang hilang dari halaman',
       '',
       ...diff.dihapus.map((u) => `- ${nama(u)} (${u})`),
+      '',
+    )
+  }
+  if (diff.pindah?.length > 0) {
+    baris.push(
+      '### Pindah alamat, isi sama (tidak perlu tindakan)',
+      '',
+      ...diff.pindah.map((p) => `- ${nama(p.dari)} → [${nama(p.ke)}](${p.ke})`),
       '',
     )
   }
